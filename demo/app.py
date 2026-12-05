@@ -78,8 +78,9 @@ def load_models():
             metrics = None
         imputed = mode == "mcar_imputed"
         if imputed:
-            note = ("Saved preprocessing fills missing inputs, standardizes sensor values, and one-hot encodes Product Type. "
-                    "Tree thresholds use standardized values or 0/1 indicators. Filled inputs do not take NaN branches.")
+            note = ("Saved preprocessing uses median imputation for numerical values "
+                    "and most-frequent imputation for categorical values. "
+                    "Sensor values retain their original units, and Product Type is ordinal encoded.")
         else:
             categories = processor.named_transformers_["categorical"].categories_[0]
             codes = ", ".join(f"{category} = {index}" for index, category in enumerate(categories))
@@ -127,10 +128,6 @@ def readable_feature(index, bundle=None):
     # remove prefixes like numeric__ from the labels
     bundle = bundle or CLEAN
     raw = bundle["feature_names"][index].split("__", 1)[-1]
-    if raw.startswith("Type_"):
-        return f"Product Type = {raw.removeprefix('Type_')} (0/1)"
-    if bundle["mode"] == "mcar_imputed" and raw != "Type":
-        return raw.replace("_", " ") + " (standardized)"
     return LABELS[raw] + (" (encoded)" if raw == "Type" else "")
 
 
