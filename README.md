@@ -1,191 +1,216 @@
 # XGBoost Robustness to Missing and Incorrect Data
 
-This ECS 171 project investigates how missing values and incorrect training data affect classification performance. We compare XGBoost with random forest, logistic regression, and a neural network on Adult Income and AI4I Predictive Maintenance.
+ECS 171 – Machine Learning | UC Davis | Fall 2026
 
-The central experiment trains two groups of models: one on the original data and one on corrupted copies of the training and validation data. Both groups are evaluated on the same original test set.
+Group 16: Hayley Prince (Team Leader), Leo Le, Yanwen Zhang
 
-## Models and datasets
+## About the Project
 
-Each dataset will have four model families:
+Our project investigates how well XGBoost performs when trained on missing or incorrect data compared to other common machine learning models.
+
+Our assigned research paper, *XGBoost: A Scalable Tree Boosting System* by Chen and Guestrin (2016), introduces a method for handling missing values without requiring imputation. While the paper demonstrates the computational advantages of this approach, we wanted to investigate whether it also improves predictive performance when working with corrupted data.
+
+We compare four machine learning models:
 
 - XGBoost
-- Random forest
-- Logistic regression
-- Neural network
+- Random Forest
+- Logistic Regression
+- Neural Network (MLP)
 
-| Dataset | Prediction target | Cleaned rows in saved EDA | Input features |
-|---|---|---:|---:|
-| Adult Income | Whether income exceeds $50,000 | 41,439 | 12 |
-| AI4I 2020 Predictive Maintenance | Whether a machine fails | 10,000 | 6 |
+We also evaluate XGBoost with explicit imputation to determine whether its native missing-value handling contributes to its robustness.
 
-Adult's cleaned count differs from the source dataset's 48,842 rows because the current loader drops columns and removes duplicate feature combinations. Review and document this rule, including any repeated feature combinations with conflicting labels, before freezing the dataset.
+## Datasets
 
-AI4I identifiers and the five failure-mode flags (`TWF`, `HDF`, `PWF`, `OSF`, `RNF`) are excluded from model inputs. The failure-mode flags reveal information about the target.
+We use two datasets from the UCI Machine Learning Repository with different feature characteristics and degrees of class imbalance.
 
-## Current implementation status
+| Dataset | Observations | Selected Features | Prediction Target |
+|---|---:|---:|---|
+| Adult Income | 48,842 | 12 | Income greater than $50,000 |
+| AI4I Predictive Maintenance | 10,000 | 6 | Machine failure |
 
-| Component | Status |
+- [Adult Income](https://archive.ics.uci.edu/dataset/2/adult): Contains numerical and categorical features, naturally occurring missing values, and moderate class imbalance.
+- [AI4I Predictive Maintenance](https://archive.ics.uci.edu/dataset/601/ai4i+2020+predictive+maintenance+dataset): Contains machine operating measurements, no naturally occurring missing values, and severe class imbalance.
+
+Both datasets are loaded directly through `ucimlrepo`, so no manual downloads are necessary.
+
+## Experimental Setup
+
+We use shared data preparation and corruption functions across all four models to ensure a consistent comparison.
+
+Each dataset is divided into stratified training (60%), validation (20%), and testing (20%) partitions. We retain the same dataset partitions across all experiments and use three experimental seeds: 42, 43, and 44.
+
+We investigate the following types of corruption:
+
+| Corruption Type | Description |
 |---|---|
-| `project-notebooks/eda.ipynb` | EDA for both datasets, with saved findings and plots |
-| `src/data.py` | Dataset loading, cleaning, feature selection, stratified 80/20 train/test split, and basic preprocessing implemented |
-| `src/corrupt.py` | Function interfaces exist; all four functions currently raise `NotImplementedError` |
-| Training, tuning, and evaluation for the four models | To implement |
-| Experiment runner and comparison results | To implement |
-| Saved model and preprocessing artifacts | To implement |
-| Web prediction interface | To implement |
-| Pinned dependencies and verified execution instructions | To add |
+| MCAR | Randomly removes observed feature values |
+| MNAR | Removes values based on their magnitude |
+| Measurement Noise | Introduces Gaussian noise into numerical features |
+| Label Noise | Randomly flips classification labels |
 
-The sections below describe planned work. The full experiment and web demo are not runnable yet.
+Models are trained on the original data and on corrupted data at rates of 10%, 20%, 30%, and 40%. For our main experiments, we corrupt the training and validation data while leaving the test set unchanged. We also conduct supplemental experiments where missing values are introduced during inference.
 
-## Experimental design: normal versus corrupted data
+Hyperparameters are selected using randomized search with five-fold stratified cross-validation and average precision as the scoring metric. Classification thresholds are selected using validation F1.
 
-Split each dataset before injecting corruption. Preserve the original partitions and generate corrupted copies.
+We use average precision as our primary evaluation metric due to the class imbalance present in both datasets. We also evaluate accuracy, precision, recall, specificity, F1, macro F1, ROC-AUC, and Matthews Correlation Coefficient (MCC).
 
-| Model group | Training partition | Validation partition | Test partition |
-|---|---|---|---|
-| Normal baseline | Original training data | Original validation data | Original shared test data |
-| Corrupted condition | Corrupted training copy | Corrupted validation copy | The same original shared test data |
+## Repository Structure
 
-Both groups include all four model families. There are eight baseline models across the two datasets, plus eight models for each corruption condition and experimental seed. A baseline can be reused across corruption rates for the same dataset, model configuration, and seed.
+```text
+ECS-171-Project/
+├── src/
+│   ├── config.py
+│   ├── data.py
+│   ├── corrupt.py
+│   └── compare.py
+├── project-notebooks/
+│   ├── eda.ipynb
+│   ├── XGBoost.ipynb
+│   ├── RandomFoerst.ipynb
+│   ├── LogisticRegression.ipynb
+│   ├── NeuralNetwork.ipynb
+│   └── ModelComparisons.ipynb
+├── models/
+├── results/
+├── demo/
+├── .gitignore
+└── README.md
+```
 
-### Test-set isolation
+- `src/config.py`: Experiment settings, random seeds, corruption rates, and hyperparameter search settings.
+- `src/data.py`: Data loading, cleaning, feature selection, preprocessing, and dataset splitting.
+- `src/corrupt.py`: Functions for introducing missing values, measurement noise, and label noise.
+- `src/compare.py`: Model evaluation, result aggregation, and comparison figures.
+- `project-notebooks/`: Exploratory data analysis, model development, hyperparameter tuning, and experiments.
+- `models/`: Saved models, fitted preprocessors, and classification thresholds.
+- `results/`: Experimental results, metrics, and visualizations.
+- `demo/`: Flask web application for demonstrating model inference.
 
-- Corrupt only training and validation copies. The experiment runner must never pass test data into a corruption function.
-- Preserve test feature values, labels, row identities, and row order. Check that they remain unchanged after experiment preparation.
-- "Original" or "normal" means no injected corruption. Adult's naturally missing values remain in every group's original test data.
-- Use identical raw test rows and labels for all models. Each model applies its own training-fitted preprocessing to those rows.
-- Use validation data for model selection, early stopping, and threshold selection. Freeze these decisions before evaluating on the test set.
-- The existing EDA examined the full datasets. Document that limitation and avoid further test-guided development decisions.
+## Installation
 
-### Corruption consistency
+Clone the repository:
 
-- For a given dataset, corruption type, rate, and seed, all four models receive the same corrupted training and validation copies.
-- Training and validation use the same corruption definition and rate, with independently sampled corruption within each partition.
-- Feature corruption leaves labels unchanged. Label-noise experiments flip only the designated training and validation labels; test labels never change.
-- Each model group fits preprocessing on its own training data and uses its corresponding validation data.
-- Use comparable tuning budgets across groups and record any differences.
+```bash
+git clone https://github.com/lucky-ee/ECS-171-Project.git
+cd ECS-171-Project
+```
 
-This experiment measures how learning from degraded training and validation data changes performance on an unchanged test population. Corrupting inference-time test inputs is outside this experiment.
+Create a virtual environment:
 
-## Dataset splitting
+```bash
+python -m venv .venv
+```
 
-The current `split(X, y, seed=42)` function in `src/data.py` shuffles the data and creates a stratified 80/20 training/test split. Stratification approximately preserves the label proportions.
+Activate the environment on macOS or Linux:
 
-| Dataset | Current training: 80% | Current testing: 20% |
-|---|---:|---:|
-| Adult Income | 33,151 | 8,288 |
-| AI4I | 8,000 | 2,000 |
+```bash
+source .venv/bin/activate
+```
 
-The proposed validation strategy keeps that 20% test partition and takes 25% of the remaining training partition for validation, also stratified. This produces approximately 60/20/20 overall:
+On Windows:
 
-| Dataset | Proposed training: 60% | Proposed validation: 20% | Shared testing: 20% |
-|---|---:|---:|---:|
-| Adult Income | 24,863 | 8,288 | 8,288 |
-| AI4I | 6,000 | 2,000 | 2,000 |
+```bash
+.venv\Scripts\activate
+```
 
-These counts depend on the current cleaning rules. The validation split still needs implementation. Save split indices and the split seed so every experiment uses identical partitions. Keep split randomness separate from corruption and model-training randomness.
+Install the dependencies:
 
-## Corruption implementation plan
+```bash
+python -m pip install -r demo/requirements-demo.txt
+python -m pip install scipy matplotlib seaborn ucimlrepo jupyter ipykernel
+```
 
-Apply feature corruption to the original feature columns before encoding or scaling. Every function must return a copy and preserve row alignment.
+The main libraries used in this project are NumPy, Pandas, Scikit-learn, XGBoost, Matplotlib, Seaborn, SciPy, Joblib, and Flask.
 
-| Function | Intended behavior |
-|---|---|
-| `inject_missing_mcar` | Uniformly sample a requested fraction of eligible, observed cells and replace them with `NaN`; optionally restrict eligible columns |
-| `inject_missing_mnar` | In a selected numeric column, sample values with probabilities favoring the upper or lower tail, then replace the selected values with `NaN` |
-| `flip_labels` | For symmetric noise, sample a fraction of binary labels and swap 0 and 1; define and document asymmetric behavior separately |
-| `perturb_features` | Sample observed numeric cells and add zero-mean Gaussian measurement noise, scaled by feature-specific training standard deviations |
+## Reproducing Our Results
 
-Implementation requirements:
+Launch Jupyter Notebook from the root directory:
 
-- Validate rates, column names, numeric eligibility, and noise settings.
-- Define the rate denominator explicitly. For missingness, use the fraction of eligible, originally observed cells newly erased, preserving existing missing values.
-- Report achieved corruption and final missingness rates. Single-column MNAR rates and whole-table MCAR rates describe different scopes.
-- Derive numeric noise scales from original training features and reuse them for validation; do not estimate them from the test set.
-- Document permissible value bounds and handling of discrete features. Ensure measurement noise cannot produce invalid inputs for downstream log transforms.
-- Record seeds and corruption settings. Prefer nested random masks across rates where practical.
-- Verify zero-rate identity, reproducibility, achieved counts, unchanged source data, preserved schema/index alignment, and unchanged test data.
+```bash
+jupyter notebook
+```
 
-For the presentation, prioritize random missingness and numeric measurement noise. Add MNAR and label-noise comparisons after the core experiment works. Keep corruption types separate in results unless a combined-corruption experiment is explicitly defined.
+Run the notebooks in `project-notebooks/` in the following order:
 
-## Preprocessing and model development
+1. `eda.ipynb`
+2. `XGBoost.ipynb`
+3. `RandomFoerst.ipynb`
+4. `LogisticRegression.ipynb`
+5. `NeuralNetwork.ipynb`
+6. `ModelComparisons.ipynb`
 
-Use the EDA decisions as the starting point:
+Each model notebook contains its preprocessing, hyperparameter search, baseline training, corruption experiments, and evaluation.
 
-- Retain outliers in both datasets; they contain useful signal.
-- Let XGBoost handle missing numeric values natively, with a documented categorical encoding strategy.
-- Use an imputation-based comparison pipeline for random forest, logistic regression, and the neural network. Add fixed missing-value indicators so they retain information about missingness.
-- Scale numeric inputs for logistic regression and the neural network.
-- Evaluate `log1p` for Adult's `capital_gain` and `capital_loss`, and optionally AI4I's `Rotational_speed`, for logistic regression and the neural network. Select these choices using validation data.
-- Fit imputation values, category mappings, scaling statistics, and any learned transformations only on the relevant training partition.
-- Address class imbalance, especially AI4I's 339 failures out of 10,000 rows. Calculate any class weights from the training labels available to that model group.
+The full experiments may take a while to run, particularly the hyperparameter searches and repeated training runs. An internet connection is required to retrieve the datasets.
 
-For the neural network, start with a small feedforward candidate such as encoded inputs -> 64 hidden units -> 32 hidden units -> one binary output. Validate the architecture, use early stopping, and train a separate model for each dataset and condition.
+We have included our saved models and experimental results in the repository, so retraining is not necessary to view the existing results or use the web demo.
 
-Start with a small validation-based tuning budget. Freeze the main comparison configurations across corruption rates, while using each run's matching validation partition for the declared early-stopping policy. Record settings for all four model families.
+To regenerate the model comparison figures using our saved results and baseline models, run the following from the root directory:
 
-## Experiments and evaluation
+```bash
+python -m src.compare
+```
 
-Initial core experiment grid:
+This step also retrieves the datasets for saved-model evaluation.
 
-- Both datasets and all four model families.
-- Normal baseline plus random missingness and numeric measurement noise.
-- Additional corruption rates of 0%, 10%, 20%, 30%, and 40%.
-- A fixed, recorded noise strength for the initial measurement-noise experiment.
-- Three experimental seeds if runtime permits, using the same saved dataset split.
+## Results
 
-At 0% injected corruption, original missing values remain. Tune using validation data, then evaluate the frozen runs on the shared original test set.
+### Model Robustness
 
-Report accuracy, precision, recall, F1, and a precision-recall summary. Choose and document one primary precision-recall calculation for every model. Average precision (AP) and trapezoidal PR-AUC are different metrics and must be labeled separately.
+![Model Robustness](results/comparison_ap.png)
 
-Accuracy alone is insufficient: an AI4I model that always predicts "no failure" already achieves 96.61% accuracy while detecting no failures.
+### Baseline Performance
 
-Save one result row per run with dataset, model family, normal/corrupted group, corruption type, rate and scope, noise strength, split seed, corruption/training seeds, hyperparameters, threshold, metrics, and training time. Save per-example test predictions for paired comparisons. Summarize repeated runs with means and variability; repeated seeds on one fixed test split do not measure uncertainty across new test populations.
+![Baseline Performance](results/metrics_by_model.png)
 
-Presentation outputs:
+### Main Findings
 
-- Baseline comparison table for all four model families on both datasets.
-- Test performance versus additional missingness.
-- Test performance versus measurement-noise rate.
-- Normal-versus-corrupted comparisons within each model family.
-- Selected confusion matrices and a concise account of findings and limitations.
+- XGBoost achieved the strongest overall baseline performance on both datasets.
+- XGBoost maintained the highest average precision across the main corruption experiments on Adult Income.
+- Random Forest was competitive with XGBoost on AI4I, particularly under missing values and measurement noise.
+- XGBoost's native missing-value handling did not consistently outperform explicit imputation.
+- Label noise had the largest overall impact on model performance.
+- Accuracy alone was not sufficient to evaluate performance, particularly on AI4I due to its severe class imbalance.
 
-## Web and live-demo plan
+Our findings suggest that while XGBoost is a strong model for tabular data, its robustness depends on the dataset and the type of corruption introduced.
 
-The interface should demonstrate actual inference using saved models and fitted preprocessing.
+Additional results, including ROC curves, precision-recall curves, confusion matrices, and inference-time missingness comparisons, can be found in `results/`.
 
-1. Select Adult Income or AI4I.
-2. Select a model family and normal or corrupted training condition.
-3. Load a prepared example or enter feature values, allowing supported missing inputs.
-4. Run prediction and display the predicted class and clearly labeled model score.
-5. Show the corresponding experiment settings and comparison results.
+## Web Demo and Model Inference
 
-Save model weights, fitted preprocessing, feature order, input schema, class mapping, and decision threshold together. Load artifacts when the application starts. Keep dataset downloads and model training outside the live prediction flow.
+Our web demo uses trained XGBoost models to predict machine failure on the AI4I dataset.
 
-Verify that web predictions match the saved-model inference path. Check missing fields, unknown categories, invalid numeric inputs, and each selectable artifact. Prepare locally available examples and a version that runs without internet. Confirm whether the presentation also requires a publicly accessible deployment.
+The user can enter machine operating conditions, select different training corruption rates, compare native missing-value handling against imputation, and visualize the path taken through individual decision trees.
 
+Predictions are generated using saved models, fitted preprocessing pipelines, and classification thresholds. No retraining occurs during inference.
 
-## Schedule for the November 12, 2026 presentation
+To launch the demo, run the following from the root directory:
 
-| Date | Required milestone |
-|---|---|
-| November 8 | Confirm ownership and existing work; freeze cleaning/split definitions; implement and check core corruption; get a small end-to-end training run working |
-| November 9 | Run normal baselines for all four model families on both datasets; add the validation split; complete core corruption checks; connect a saved model to the web interface |
-| November 10 | Finish the main corruption comparisons; save artifacts and results; generate plots; integrate the remaining models into the demo |
-| November 11 | Freeze configurations and results; complete slides and README execution instructions; test a fresh application startup and offline demo; rehearse within five minutes |
-| November 12 | Verify the frozen application and examples before presenting; demonstrate real predictions and the main experimental findings |
+```bash
+python demo/app.py
+```
 
-Before presenting, have:
+Open http://127.0.0.1:5000 in your browser.
 
-- Reproducible normal and corrupted comparisons for all four model families on both datasets.
-- Verified isolation of the shared test set.
-- Saved models, preprocessing, configurations, predictions, and results.
-- A working web interface, prepared examples, and a backup recording.
-- Pinned dependencies and tested setup, experiment, and demo launch instructions.
-- A five-minute presentation with approximately one minute reserved for the live demo.
+The demo runs locally using the saved model artifacts and does not require an internet connection once the dependencies are installed.
 
-## Research reference
+Backend tests can be run using:
 
-Chen, T., and Guestrin, C. (2016). *XGBoost: A Scalable Tree Boosting System*. Proceedings of KDD '16. <https://doi.org/10.1145/2939672.2939785>
+```bash
+cd demo
+python -m unittest -v test_demo.py
+```
 
-The project is motivated by XGBoost's handling of missing values. Expected advantages are hypotheses to test, not conclusions established by the EDA.
+## Contributors
+
+- Hayley Prince (Team Leader)
+- Leo Le
+- Yanwen Zhang
+
+## References
+
+Chen, T., & Guestrin, C. (2016). *XGBoost: A Scalable Tree Boosting System*. Proceedings of the 22nd ACM SIGKDD International Conference on Knowledge Discovery and Data Mining.
+
+https://doi.org/10.1145/2939672.2939785
+
+Datasets provided by the [UCI Machine Learning Repository](https://archive.ics.uci.edu/).
