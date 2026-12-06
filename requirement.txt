@@ -1,0 +1,7 @@
+-r demo/requirements-demo.txt
+scipy
+matplotlib
+seaborn
+ucimlrepo
+jupyter
+ipykernel

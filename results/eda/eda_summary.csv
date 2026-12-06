@@ -1,0 +1,3 @@
+dataset,observations,features,positive_count,positive_rate,majority_accuracy,missing_count,missing_rate,outlier_count,outlier_rate,outlier_positive_rate,non_outlier_positive_rate
+Adult Income,48842,12,11687,23.928176569346054,76.07182343065395,3620,7.411653904426519,19377,39.6728225707383,28.373845280487174,21.00458170711013
+AI4I,10000,6,339,3.39,96.61,0,0.0,459,4.590000000000001,15.686274509803921,2.798448799916151
