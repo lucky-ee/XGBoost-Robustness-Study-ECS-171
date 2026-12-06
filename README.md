@@ -48,7 +48,9 @@ We investigate the following types of corruption:
 | Measurement Noise | Introduces Gaussian noise into numerical features |
 | Label Noise | Randomly flips classification labels |
 
-Models are trained on the original data and on corrupted data at rates of 10%, 20%, 30%, and 40%. For our main experiments, we corrupt the training and validation data while leaving the test set unchanged. We also conduct supplemental experiments where missing values are introduced during inference.
+Models are trained on the original data and on corrupted data at rates of 10%, 20%, 30%, and 40%. For our main experiments, we corrupt the training and validation data while leaving the test set unchanged.
+
+We also conducted a supplementary MCAR experiment in which missing values were introduced into the test set. However, our primary analysis and conclusions focused on experiments with unchanged test data to isolate the effects of training-data corruption and maintain consistency across corruption mechanisms.
 
 Hyperparameters are selected using randomized search with five-fold stratified cross-validation and average precision as the scoring metric. Classification thresholds are selected using validation F1.
 
